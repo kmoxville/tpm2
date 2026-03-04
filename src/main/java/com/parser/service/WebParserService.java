@@ -1,11 +1,13 @@
 package com.parser.service;
 
 import com.parser.model.Product;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import io.micrometer.tracing.Tracer;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -17,11 +19,18 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Service
-@RequiredArgsConstructor
-@Slf4j
 public class WebParserService {
 
+    private static final Logger log = LoggerFactory.getLogger(WebParserService.class);
+
     private final WebClient webClient;
+    private final Tracer tracer;
+
+    @Autowired
+    public WebParserService(WebClient webClient, Tracer tracer) {
+        this.webClient = webClient;
+        this.tracer = tracer;
+    }
 
     public Mono<Product> parseProduct(String url) {
         return webClient.get()
@@ -38,7 +47,14 @@ public class WebParserService {
                                             url, html.length(),
                                             html.length() > 400 ? html.substring(0, 400) + "..." : html);
                                 })
-                                .map(html -> parseHtml(html, url));
+                                .map(html -> {
+                                    var span = tracer.nextSpan().name("parser.parse.html").start();
+                                    try (Tracer.SpanInScope ws = tracer.withSpan(span)) {
+                                        return parseHtml(html, url);
+                                    } finally {
+                                        span.end();
+                                    }
+                                });
                     } else {
                         return response.bodyToMono(String.class)
                                 .doOnNext(body -> {
@@ -46,7 +62,14 @@ public class WebParserService {
                                     log.error("Ошибка для {}: статус {}, тело (превью): {}", url, status, preview);
                                     log.debug("Ответ при ошибке для {}: тело (первые 500 символов): {}", url, preview);
                                 })
-                                .map(body -> createErrorProduct(url));
+                                .map(body -> {
+                                    var span = tracer.nextSpan().name("parser.parse.error").start();
+                                    try (Tracer.SpanInScope ws = tracer.withSpan(span)) {
+                                        return createErrorProduct(url);
+                                    } finally {
+                                        span.end();
+                                    }
+                                });
                     }
                 })
                 .doOnError(error -> log.error("Ошибка при парсинге URL: {}", url, error))

@@ -1,0 +1,9 @@
+META-INF/CompilerHints
+com/parser/benchmark/jmh_generated/ParsingBenchmark_processWithStream_jmhTest.class
+com/parser/benchmark/jmh_generated/ParsingBenchmark_jmhType.class
+META-INF/BenchmarkList
+com/parser/benchmark/jmh_generated/ParsingBenchmark_jmhType_B2.class
+com/parser/benchmark/jmh_generated/ParsingBenchmark_processWithFor_jmhTest.class
+com/parser/benchmark/jmh_generated/ParsingBenchmark_jmhType_B1.class
+com/parser/benchmark/jmh_generated/ParsingBenchmark_processWithParallelStream_jmhTest.class
+com/parser/benchmark/jmh_generated/ParsingBenchmark_jmhType_B3.class

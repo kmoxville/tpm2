@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: 'product-parser'
+    static_configs:
+      - targets: ['host.docker.internal:8080']   # для Docker на Mac/Windows
+      #- targets: ['localhost:8080']             # для запуска на той же машине
+    metrics_path: '/actuator/prometheus'

@@ -216,9 +216,7 @@ mvn spring-boot:run
 
 ### Шаг 2: Добавить URL товара (страница книги на Books to Scrape)
 ```bash
-curl -X POST http://localhost:8080/api/parse \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"}'
+curl -X POST http://localhost:8080/api/parse -H "Content-Type: application/json" -d '{"url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"}'
 ```
 
 ### Шаг 3: Запустить обработку очереди (опционально, иначе будет автоматически через час)

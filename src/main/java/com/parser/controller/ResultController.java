@@ -3,8 +3,9 @@ package com.parser.controller;
 import com.parser.dto.ProductResponse;
 import com.parser.model.Product;
 import com.parser.repository.ProductRepository;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -16,11 +17,16 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @RestController
-@RequiredArgsConstructor
-@Slf4j
 public class ResultController {
 
+    private static final Logger log = LoggerFactory.getLogger(ResultController.class);
+
     private final ProductRepository productRepository;
+
+    @Autowired
+    public ResultController(ProductRepository productRepository) {
+        this.productRepository = productRepository;
+    }
 
     @GetMapping("/answer")
     public ResponseEntity<?> getResults(
@@ -30,57 +36,21 @@ public class ResultController {
             @RequestParam(required = false, defaultValue = "asc") String sortDir) {
 
         try {
-            // Определяем сортировку
             Sort sort = createSort(sortBy, sortDir);
             Pageable pageable = PageRequest.of(page, size, sort);
 
-            // Получаем все продукты из БД
-            List<Product> allProducts = productRepository.findAll();
+            // Пагинация и сортировка в БД (без загрузки всех записей в память)
+            Page<Product> productPage = productRepository.findAll(pageable);
+            List<Product> pagedProducts = productPage.getContent();
 
-            // Используем parallelStream для сортировки и фильтрации
-            List<Product> sortedProducts = allProducts.parallelStream()
-                    .sorted((p1, p2) -> {
-                        if (sortBy != null) {
-                            switch (sortBy.toLowerCase()) {
-                                case "price":
-                                    if (p1.getPrice() == null && p2.getPrice() == null) return 0;
-                                    if (p1.getPrice() == null) return 1;
-                                    if (p2.getPrice() == null) return -1;
-                                    int priceCompare = p1.getPrice().compareTo(p2.getPrice());
-                                    return "desc".equalsIgnoreCase(sortDir) ? -priceCompare : priceCompare;
-                                case "title":
-                                    String t1 = p1.getTitle() != null ? p1.getTitle() : "";
-                                    String t2 = p2.getTitle() != null ? p2.getTitle() : "";
-                                    int titleCompare = t1.compareToIgnoreCase(t2);
-                                    return "desc".equalsIgnoreCase(sortDir) ? -titleCompare : titleCompare;
-                                case "createdat":
-                                    int dateCompare = p1.getCreatedAt().compareTo(p2.getCreatedAt());
-                                    return "desc".equalsIgnoreCase(sortDir) ? -dateCompare : dateCompare;
-                                default:
-                                    return 0;
-                            }
-                        }
-                        return 0;
-                    })
-                    .collect(Collectors.toList());
-
-            // Применяем пагинацию
-            int start = page * size;
-            int end = Math.min(start + size, sortedProducts.size());
-            List<Product> pagedProducts = start < sortedProducts.size() 
-                    ? sortedProducts.subList(start, end) 
-                    : List.of();
-
-            // Преобразуем в DTO
-            List<ProductResponse> responses = pagedProducts.parallelStream()
+            List<ProductResponse> responses = pagedProducts.stream()
                     .map(this::toResponse)
                     .collect(Collectors.toList());
 
-            // Создаем объект ответа с метаданными
             ResultPage resultPage = new ResultPage();
             resultPage.setContent(responses);
-            resultPage.setTotalElements(sortedProducts.size());
-            resultPage.setTotalPages((int) Math.ceil((double) sortedProducts.size() / size));
+            resultPage.setTotalElements(productPage.getTotalElements());
+            resultPage.setTotalPages(productPage.getTotalPages());
             resultPage.setCurrentPage(page);
             resultPage.setPageSize(size);
 
@@ -97,12 +67,11 @@ public class ResultController {
         if (sortBy == null || sortBy.isEmpty()) {
             return Sort.by(Sort.Direction.ASC, "id");
         }
-
-        Sort.Direction direction = "desc".equalsIgnoreCase(sortDir) 
-                ? Sort.Direction.DESC 
+        String property = "createdat".equalsIgnoreCase(sortBy) ? "createdAt" : sortBy;
+        Sort.Direction direction = "desc".equalsIgnoreCase(sortDir)
+                ? Sort.Direction.DESC
                 : Sort.Direction.ASC;
-
-        return Sort.by(direction, sortBy);
+        return Sort.by(direction, property);
     }
 
     private ProductResponse toResponse(Product product) {
@@ -118,15 +87,23 @@ public class ResultController {
         );
     }
 
-    // Внутренний класс для ответа с пагинацией
-    @lombok.Data
-    @lombok.AllArgsConstructor
-    @lombok.NoArgsConstructor
+    // Внутренний класс для ответа с пагинацией (геттеры/сеттеры явно — без зависимости от Lombok при mvn compile)
     private static class ResultPage {
         private List<ProductResponse> content;
         private long totalElements;
         private int totalPages;
         private int currentPage;
         private int pageSize;
+
+        public List<ProductResponse> getContent() { return content; }
+        public void setContent(List<ProductResponse> content) { this.content = content; }
+        public long getTotalElements() { return totalElements; }
+        public void setTotalElements(long totalElements) { this.totalElements = totalElements; }
+        public int getTotalPages() { return totalPages; }
+        public void setTotalPages(int totalPages) { this.totalPages = totalPages; }
+        public int getCurrentPage() { return currentPage; }
+        public void setCurrentPage(int currentPage) { this.currentPage = currentPage; }
+        public int getPageSize() { return pageSize; }
+        public void setPageSize(int pageSize) { this.pageSize = pageSize; }
     }
 }
